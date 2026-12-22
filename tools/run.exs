@@ -16,7 +16,8 @@ defmodule Run do
         env: env
       ])
 
-    {:os_pid, pid} = Port.info(port, :os_pid)
+    # A command that has already exited has no port info left; its output and status are in the mailbox.
+    pid = with {:os_pid, pid} <- Port.info(port, :os_pid), do: pid
     deadline = System.monotonic_time(:millisecond) + Keyword.get(opts, :deadline_ms, 600_000)
     collect(port, pid, deadline, [])
   end
@@ -29,7 +30,7 @@ defmodule Run do
       {^port, {:exit_status, code}} -> {code, IO.iodata_to_binary(acc)}
     after
       wait ->
-        System.cmd("kill", ["-9", Integer.to_string(pid)])
+        if pid, do: System.cmd("kill", ["-9", Integer.to_string(pid)])
         {:timeout, IO.iodata_to_binary(acc)}
     end
   end
