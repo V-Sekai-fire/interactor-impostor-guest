@@ -24,11 +24,24 @@ if why != "":
 
 A live capture takes the scene's lights. A baked capture carries its own light and is drawn unshaded.
 
+## Colour formats
+
+Prefer XUASTC, the Basis Universal format: it loads faster than AVIF, and it stays compressed on the GPU, as BC7 or ASTC, in a third of the memory. A GPU with neither gets RGBA. Godot's own Basis Universal is older and does not read XUASTC, so the guest carries the transcoder.
+
+| Capture of the owl | XUASTC | AVIF | PNG |
+| --- | --- | --- | --- |
+| baked, 512 | 0.3 s, 256 KB | 0.6 s, 768 KB | 0.1 s, 768 KB |
+| baked, 1024 | 1.3 s, 1 MB | 2.2 s, 3 MB | 0.1 s, 3 MB |
+| live, 512 | 1.5 s, 512 KB | 2.0 s, 1.5 MB | |
+| live, 1024 | 5.9 s, 2 MB | 7.0 s, 6 MB | |
+
+The sizes are the colour texture's.
+
 ## Limits
 
 - It does not make captures. Needle's tool that cuts a mesh into boxes is not in the published source; [Needle Cloud](https://cloud.needle.tools) makes them.
-- XUASTC (`image/ktx2`) captures are refused. Use the native version of the capture.
-- AVIF images are decoded inside the sandbox, on the thread that calls: about 2 s for a 512 capture and 5 s for a 1024 one, against 0.1 s for PNG and WebP. A 1024 AVIF capture also needs `memory_max = 64` on the node, and the guest says so.
+- Compressed images are decoded inside the sandbox, on the thread that calls. The table below has the times. A capture that needs more than the default memory is refused with the `memory_max` to set on the node: 64 for a live 1024 capture.
+- Most of Needle's live XUASTC captures still store their material map as AVIF, and that map takes most of their loading time.
 - The Compatibility renderer looks shadows up at the boxes and not at the surface, so there a capture casts shadows but receives none.
 - Upstream's edge filter, ground shadow and controls are not ported.
 
@@ -38,6 +51,7 @@ A live capture takes the scene's lights. A baked capture carries its own light a
 export SYSROOT=<repository-riscv64-sysroot checkout>
 export SANDBOX_API=<contract-guest-runtime>/vendor/sandbox-api/cmake
 export DAV1D_DIR=<dav1d checkout>
+export BASISU_DIR=<basis_universal checkout>
 export GODOT=<double-precision editor with the Sandbox module>
 export IMAGE_3D=<image-3d checkout>   # optional: adds upstream's captures and reference renders
 elixir tools/build.exs && elixir tools/check.exs
@@ -50,9 +64,10 @@ elixir tools/build.exs && elixir tools/check.exs
 Each check has a control that must fail.
 
 - All 290 captures that upstream publishes are read, and damaged ones are refused.
+- XUASTC output is byte for byte what Basis Universal gives with its full start-up, for all 63 published images and three layouts. The guest builds only the tables it needs: 0.4 MB in place of 21 MB.
 - Ten captures at 36 cameras each score the same against upstream's renders of the source models as upstream's own viewer: the worst silhouette overlap is within 0.0004 and the mean PSNR within 0.02 dB.
 - A capture of a sphere is compared with the engine's own sphere, lit and shadowed, in perspective and orthogonal views on all three renderers. The difference is the outline, one capture texel wide.
-- A ColorChecker Classic is scored in OKLab on all three renderers. The worst patch is off by 0.004 from PNG and 0.007 from AVIF; about 0.02 is the smallest difference people see.
+- A ColorChecker Classic is scored in OKLab on all three renderers. The worst patch is off by 0.004 from PNG and XUASTC and by 0.007 from AVIF; about 0.02 is the smallest difference people see.
 
 On an RTX 3090 in a 1024×1024 view, the owl at 512 costs 3.3 ms of GPU time when it fills the view and 0.6 ms at four times the distance.
 
@@ -62,4 +77,4 @@ Built and checked on Linux with the double-precision editor. CI does not build i
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE). The format reader and the shader are ported from Image 3D, MIT, Needle Tools ([notice](LICENSES/image-3d-MIT.txt)). The ELF contains dav1d, BSD-2-Clause ([notice](LICENSES/BSD-2-Clause.txt)).
+MIT. See [LICENSE](LICENSE). The format reader and the shader are ported from Image 3D, MIT, Needle Tools ([notice](LICENSES/image-3d-MIT.txt)). The ELF contains Basis Universal, Apache-2.0 ([licence](LICENSES/Apache-2.0.txt), [notice](LICENSES/basis_universal-NOTICE.txt)), with its zstd decoder, BSD-3-Clause ([notice](LICENSES/BSD-3-Clause.txt)), and dav1d, BSD-2-Clause ([notice](LICENSES/BSD-2-Clause.txt)). `src/xuastc.cpp` adapts two of Basis Universal's loops.

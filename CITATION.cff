@@ -27,6 +27,14 @@ references:
     repository-code: "https://github.com/videolan/dav1d"
     commit: 6c7bee685677fd997a431302be4fea8ea4017606
   - type: software
+    title: "Basis Universal"
+    notes: "Its transcoder is compiled into the guest for XUASTC colour, which Godot's own older copy does not read. It includes the zstd decoder."
+    authors:
+      - name: "Binomial LLC"
+    license: Apache-2.0
+    repository-code: "https://github.com/BinomialLLC/basis_universal"
+    commit: d8f36fcbb09e79614e96baaed5b1e1cd5d2f5e73
+  - type: software
     title: "contract-guest-runtime"
     notes: "vendor/sandbox-api, the guest side of godot-sandbox."
     authors:

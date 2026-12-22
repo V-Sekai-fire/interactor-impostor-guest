@@ -6,6 +6,7 @@ repo = Path.expand("..", __DIR__)
 build = Path.expand(System.get_env("BUILD_DIR") || Path.join(repo, "build"))
 godot = System.get_env("GODOT") || Run.fail("set GODOT=<the double-precision editor with the Sandbox module>")
 dav1d = System.get_env("DAV1D_DIR") || Run.fail("set DAV1D_DIR=<dav1d checkout at the commit in CITATION.cff>")
+basisu = System.get_env("BASISU_DIR") || Run.fail("set BASISU_DIR=<basis_universal checkout at the commit in CITATION.cff>")
 upstream = System.get_env("IMAGE_3D")
 elf = Path.join(build, "impostor.elf")
 File.exists?(elf) || Run.fail("no #{elf}: run tools/build.exs first")
@@ -33,7 +34,7 @@ end
 
 native = Path.join(build, "native")
 
-for args <- [["-S", repo, "-B", native, "-G", "Ninja", "-DNATIVE_TEST=ON", "-DDAV1D_DIR=" <> dav1d], ["--build", native]] do
+for args <- [["-S", repo, "-B", native, "-G", "Ninja", "-DNATIVE_TEST=ON", "-DDAV1D_DIR=" <> dav1d, "-DBASISU_DIR=" <> basisu], ["--build", native]] do
   case Run.cmd("cmake", args) do
     {0, _} -> :ok
     {_, out} -> Run.fail("native build\n#{Run.tail(out, 25)}")
@@ -94,7 +95,7 @@ mutant.("linear colour", "color_map : source_color, filter_linear", "color_map :
 fails.("a shader that reads the colours as linear", render.("forward_plus", "chart.gd", ["res://mutant.elf", Path.join(repo, "tests/data"), shots]))
 
 if upstream do
-  models = "owl-512,owl-1024,watch-512,watch-1024,decor-512,decor-1024,motorcycle-512,motorcycle-1024,boat-512,boat-1024"
+  models = "owl-512,owl-1024,watch-512,watch-1024,decor-512,decor-1024,motorcycle-512,motorcycle-1024,boat-512,boat-1024,owl-512+xuastc,owl-1024+xuastc,motorcycle-1024+xuastc"
   passes.("upstream's references", render.("forward_plus", "quality.gd", ["res://impostor.elf", upstream, shots, models]))
   mutant.("coarse depth", "vec2(uv.x * 0.5, uv.y), 0.0).rg, vec2(65280.0, 255.0)", "vec2(uv.x * 0.5, uv.y), 0.0).rg, vec2(61000.0, 255.0)")
   fails.("a shader that scales depth by 0.93", render.("forward_plus", "quality.gd", ["res://mutant.elf", upstream, shots, "owl-512", "--stride=6"]))

@@ -11,16 +11,20 @@ File.dir?(bin) || Run.fail("no #{bin}: run `pixi install` in the sysroot checkou
 env = [{"PATH", bin <> ":" <> System.get_env("PATH", "")}]
 elf = Path.join(build, "impostor.elf")
 
-pin = Run.pin(repo, "videolan/dav1d")
+basisu = System.get_env("BASISU_DIR") || Run.fail("set BASISU_DIR=<basis_universal checkout at the commit in CITATION.cff>")
 
-case Run.cmd("git", ["-C", dav1d, "rev-parse", "HEAD"]) do
-  {0, head} -> String.trim(head) == pin || Run.fail("DAV1D_DIR is at #{String.trim(head)}, CITATION.cff pins #{pin}")
-  _ -> Run.fail("DAV1D_DIR is not a git checkout: #{dav1d}")
+for {name, dir} <- [{"videolan/dav1d", dav1d}, {"BinomialLLC/basis_universal", basisu}] do
+  pin = Run.pin(repo, name)
+
+  case Run.cmd("git", ["-C", dir, "rev-parse", "HEAD"]) do
+    {0, head} -> String.trim(head) == pin || Run.fail("#{dir} is at #{String.trim(head)}, CITATION.cff pins #{pin}")
+    _ -> Run.fail("not a git checkout: #{dir}")
+  end
 end
 
 configure = [
   "-S", repo, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
-  "-DCMAKE_TOOLCHAIN_FILE=" <> Path.join(sysroot, "toolchain.cmake"), "-DSANDBOX_API=" <> api, "-DDAV1D_DIR=" <> dav1d
+  "-DCMAKE_TOOLCHAIN_FILE=" <> Path.join(sysroot, "toolchain.cmake"), "-DSANDBOX_API=" <> api, "-DDAV1D_DIR=" <> dav1d, "-DBASISU_DIR=" <> basisu
 ]
 
 for {label, args} <- [configure: configure, build: ["--build", build]] do

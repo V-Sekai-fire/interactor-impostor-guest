@@ -1,6 +1,7 @@
 #include <api.hpp>
 
 #include "../src/avif.hpp"
+#include "../src/xuastc.hpp"
 
 #include <bit>
 #include <string>
@@ -15,9 +16,9 @@ static constexpr int64_t kAbiVersion = 1;
 static constexpr int64_t kGzip = 3;
 static constexpr int64_t kMaxInflated = int64_t(256) << 20;
 static constexpr int kArrayMax = 13, kArrayVertex = 0, kArrayUv = 4, kTriangles = 3;
-static constexpr int kFormatR8 = 2, kFormatRgb8 = 4, kFormatRgbaf = 11;
+static constexpr int kFormatR8 = 2, kFormatRgb8 = 4, kFormatRgba8 = 5, kFormatRgbaf = 11, kFormatBc7 = 22, kFormatAstc4x4 = 35;
 static constexpr double kPosterQuality = 0.85;
-static constexpr double kDecoderBytesPerPixel = 4.0, kSpareMiB = 3.0;
+static constexpr double kAvifBytesPerPixel = 4.0, kXuastcBytesPerPixel = 5.0, kSpareMiB = 3.0;
 static constexpr const char *kBody = "Impostor";
 static constexpr const char *kSupport = "impostor_support";
 
@@ -43,21 +44,37 @@ static Loaded open_capture(const ByteArray &file) {
 }
 
 // The heap is four fifths of memory_max. Past it an allocation ends the call, so ask for the memory before decoding.
-static void require_memory(int width, int height, bool red_only) {
-	const double pixels = double(width) * height, need = (pixels * (red_only ? 1 : 3) + pixels * kDecoderBytesPerPixel) / 1048576 + kSpareMiB;
+static void require_memory(int width, int height, double bytes_per_pixel) {
+	const double need = double(width) * height * bytes_per_pixel / 1048576 + kSpareMiB;
 	const Variant limit = get_node<Node>(".").get("memory_max");
 	if (limit.get_type() == Variant::INT && double(int64_t(limit)) * 0.8 < need)
 		throw std::runtime_error("This capture needs more sandbox memory: set memory_max to " + std::to_string(std::bit_ceil(unsigned(need / 0.8) + 1)));
 }
 
-static Object image_of(const Loaded &from, int index, int width, int height, bool red_only) {
+static Blocks gpu_blocks() {
+	const Object server("RenderingServer");
+	if (bool(server.call("has_os_feature", "bptc")))
+		return Blocks::Bc7;
+	return bool(server.call("has_os_feature", "astc")) ? Blocks::Astc4x4 : Blocks::Rgba8;
+}
+
+enum Role { kColor, kGeometry, kShading };
+
+static Object image_of(const Loaded &from, int index, int width, int height, Role role) {
+	const bool red_only = role == kShading;
 	const Payload &payload = from.capture.images[index];
 	const ByteArray bytes = from.raw("slice", int64_t(payload.begin), int64_t(payload.end)).as_byte_array();
 	Object image = ClassDB::instantiate("Image");
-	if (payload.mime == Mime::Ktx2)
-		fail("XUASTC (KTX2) captures are not supported: use the capture's native version");
-	if (payload.mime == Mime::Avif) {
-		require_memory(width, height, red_only);
+	if (payload.mime == Mime::Ktx2) {
+		// Depth and material are data: the format allows a block codec for colour only.
+		if (role != kColor)
+			fail("Invalid capture image");
+		require_memory(width, height, kXuastcBytesPerPixel);
+		const Texture texture = transcode_xuastc(bytes.fetch(), gpu_blocks());
+		const int format = texture.layout == Blocks::Bc7 ? kFormatBc7 : texture.layout == Blocks::Astc4x4 ? kFormatAstc4x4 : kFormatRgba8;
+		image.voidcall("set_data", texture.width, texture.height, false, format, Variant(ByteArray(texture.data)));
+	} else if (payload.mime == Mime::Avif) {
+		require_memory(width, height, kAvifBytesPerPixel + (red_only ? 1 : 3));
 		const Pixels pixels = decode_avif(bytes.fetch(), red_only);
 		image.voidcall("set_data", pixels.width, pixels.height, false, red_only ? kFormatR8 : kFormatRgb8, Variant(ByteArray(pixels.data)));
 	} else {
@@ -142,10 +159,10 @@ static Node build(const Loaded &from) {
 	for (const Page &page : capture.pages) {
 		const int n = page.size;
 		std::array<Object, 3> textures{ Object(uint64_t(0)), Object(uint64_t(0)), Object(uint64_t(0)) };
-		textures[0] = texture_of(image_of(from, page.images[0], n * (page.emission ? 2 : 1), n, false));
-		textures[1] = texture_of(image_of(from, page.images[1], n * 2, n, false));
+		textures[0] = texture_of(image_of(from, page.images[0], n * (page.emission ? 2 : 1), n, kColor));
+		textures[1] = texture_of(image_of(from, page.images[1], n * 2, n, kGeometry));
 		if (!capture.baked)
-			textures[2] = texture_of(image_of(from, page.images[2], n * 3, n * 2, true));
+			textures[2] = texture_of(image_of(from, page.images[2], n * 3, n * 2, kShading));
 		maps.push_back(textures);
 	}
 

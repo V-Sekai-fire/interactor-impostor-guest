@@ -122,11 +122,12 @@ func _initialize() -> void:
 	card.hide()
 	var png := atlas().save_png_to_buffer()
 	var a601 := FileAccess.get_file_as_bytes(args[1].path_join("chart-601.avif"))
+	var basis := FileAccess.get_file_as_bytes(args[1].path_join("chart.ktx2"))
 	var a709 := FileAccess.get_file_as_bytes(args[1].path_join("chart-709.avif"))
 	# One step of an 8-bit value moves the black patch by 0.0039, so 0.005 lets a rounding pass and nothing more.
 	var bad := 0
 	for row in [["baked, PNG", png, "image/png", true, chart, 0.005], ["baked, AVIF BT.601", a601, "image/avif", true, chart, 0.02], ["baked, AVIF BT.709", a709, "image/avif", true, chart, 0.02],
-			["lit, PNG, against the engine's material", png, "image/png", false, lit, 0.005], ["lit, AVIF BT.601, against the engine's material", a601, "image/avif", false, lit, 0.02]]:
+			["baked, XUASTC", basis, "image/ktx2", true, chart, 0.02], ["lit, PNG, against the engine's material", png, "image/png", false, lit, 0.005], ["lit, AVIF BT.601, against the engine's material", a601, "image/avif", false, lit, 0.02], ["lit, XUASTC, against the engine's material", basis, "image/ktx2", false, lit, 0.02]]:
 		var why = body.call("load_capture", capture(row[1], row[2], row[3]))
 		if why != "":
 			print("FAIL ", row[0], ": ", why)

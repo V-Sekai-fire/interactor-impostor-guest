@@ -1,4 +1,5 @@
 #include "../src/avif.hpp"
+#include "../src/xuastc.hpp"
 
 #include <zlib.h>
 
@@ -190,6 +191,36 @@ static void avif(const std::filesystem::path &data) {
 		ok(!refusal([&] { decode_avif(Bytes(ramp).first(cut), false); }).empty(), "an AVIF cut to " + std::to_string(cut) + " bytes is refused");
 }
 
+static void xuastc(const std::filesystem::path &data) {
+	const auto chart = file(data / "chart.ktx2");
+	ok(!chart.empty(), "tests/data/chart.ktx2 is there");
+	if (chart.empty())
+		return;
+	const Texture rgba = transcode_xuastc(chart, Blocks::Rgba8), bc7 = transcode_xuastc(chart, Blocks::Bc7), astc = transcode_xuastc(chart, Blocks::Astc4x4);
+	ok(rgba.width == 256 && rgba.height == 256 && rgba.data.size() == 256 * 256 * 4, "the chart transcodes to RGBA");
+	ok(bc7.layout == Blocks::Bc7 && bc7.data.size() == 256 * 256 && astc.layout == Blocks::Astc4x4 && astc.data.size() == 256 * 256, "the chart transcodes to 16-byte blocks");
+	const uint8_t *red = &rgba.data[(47 * 256 + 77) * 4];
+	ok(std::abs(red[0] - 175) < 6 && std::abs(red[1] - 54) < 6 && std::abs(red[2] - 60) < 6 && red[3] == 255, "the red patch is red");
+	for (size_t cut = 0; cut < chart.size(); cut += 41)
+		ok(!refusal([&] { transcode_xuastc(Bytes(chart).first(cut), Blocks::Bc7); }).empty(), "a KTX2 cut to " + std::to_string(cut) + " bytes is refused");
+}
+
+// Basis Universal's own start-up fills every table; the guest's fills few. A table that is missing changes the output.
+static void same_tables(const std::vector<std::vector<uint8_t>> &pictures) {
+	std::vector<std::vector<uint8_t>> small;
+	const Blocks layouts[] = { Blocks::Rgba8, Blocks::Bc7, Blocks::Astc4x4 };
+	for (const auto &picture : pictures)
+		for (Blocks layout : layouts)
+			small.push_back(transcode_xuastc(picture, layout).data);
+	prepare_all_formats();
+	int differ = 0;
+	size_t at = 0;
+	for (const auto &picture : pictures)
+		for (Blocks layout : layouts)
+			differ += transcode_xuastc(picture, layout).data != small[at++];
+	ok(at > 0 && differ == 0, std::to_string(differ) + " of " + std::to_string(at) + " transcoded pictures change with Basis Universal's full tables");
+}
+
 static std::vector<uint8_t> inflated(Bytes packed) {
 	z_stream z{};
 	inflateInit2(&z, 16 + MAX_WBITS);
@@ -208,8 +239,8 @@ static std::vector<uint8_t> inflated(Bytes packed) {
 }
 
 // Every capture that upstream publishes must be read, and its AVIF images must have the size their page declares.
-static void published(const std::filesystem::path &root) {
-	int captures = 0, images = 0;
+static void published(const std::filesystem::path &root, std::vector<std::vector<uint8_t>> &pictures) {
+	int captures = 0, images = 0, basis = 0;
 	for (const auto &entry : std::filesystem::recursive_directory_iterator(root)) {
 		const auto path = entry.path();
 		if (path.extension() != ".i3d" && (path.extension() != ".webp" || path.stem().string().starts_with("view-")))
@@ -223,7 +254,15 @@ static void published(const std::filesystem::path &root) {
 			for (const Page &page : c.pages)
 				for (int role = 0; role < (c.baked ? 2 : 3); ++role) {
 					const Payload &image = c.images[page.images[role]];
-					if (image.mime != Mime::Avif || path.extension() == ".webp")
+					if (path.extension() == ".webp")
+						continue;
+					if (image.mime == Mime::Ktx2) {
+						const Texture t = transcode_xuastc(Bytes(raw).subspan(image.begin, image.end - image.begin), Blocks::Bc7);
+						pictures.emplace_back(raw.begin() + image.begin, raw.begin() + image.end);
+						ok(t.width == page.size * (page.emission ? 2 : 1) && t.height == page.size && t.layout == Blocks::Bc7, path.string() + ": XUASTC size");
+						++basis;
+					}
+					if (image.mime != Mime::Avif)
 						continue;
 					const Pixels p = decode_avif(Bytes(raw).subspan(image.begin, image.end - image.begin), role == 2);
 					ok(p.width == page.size * (role == 2 ? 3 : page.emission ? 2 : 1) && p.height == page.size * (role == 2 ? 2 : 1), path.string() + ": AVIF size");
@@ -233,7 +272,7 @@ static void published(const std::filesystem::path &root) {
 		ok(why.empty(), path.string() + ": " + why);
 	}
 	ok(captures > 0, "upstream captures were found under " + root.string());
-	std::printf("published: %d captures read, %d AVIF images decoded\n", captures, images);
+	std::printf("published: %d captures read, %d AVIF and %d XUASTC images decoded\n", captures, images, basis);
 }
 
 int main(int argc, char **argv) {
@@ -244,8 +283,14 @@ int main(int argc, char **argv) {
 	packing();
 	geometry();
 	avif(argv[1]);
+	xuastc(argv[1]);
+	std::vector<std::vector<uint8_t>> pictures;
+	for (const char *name : { "chart.ktx2", "detail-4x4.ktx2", "detail-6x6.ktx2", "detail-8x6.ktx2" })
+		if (auto bytes = file(std::filesystem::path(argv[1]) / name); !bytes.empty())
+			pictures.push_back(std::move(bytes));
 	if (argc > 2)
-		published(argv[2]);
+		published(argv[2], pictures);
+	same_tables(pictures);
 	std::printf("RESULT: %s %d of %d checks failed\n", failures ? "FAIL" : "PASS", failures, checks);
 	return failures ? 1 : 0;
 }

@@ -5,3 +5,9 @@ path = "**"
 precedence = "aggregate"
 SPDX-FileCopyrightText = ["2026 K. S. Ernest (iFire) Lee", "2026 Needle Tools"]
 SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "src/xuastc.cpp"
+precedence = "override"
+SPDX-FileCopyrightText = ["2026 K. S. Ernest (iFire) Lee", "2026 Needle Tools", "2019-2026 Binomial LLC"]
+SPDX-License-Identifier = "MIT AND Apache-2.0"

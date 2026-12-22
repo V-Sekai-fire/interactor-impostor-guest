@@ -46,7 +46,7 @@ func _initialize() -> void:
 	var kept := node.get_node("Impostor")
 	var made := Sphere.parts()
 	var rows := [["an empty file", PackedByteArray(), "Not an Image 3D file"], ["a cut file", good.slice(0, good.size() / 2), "The capture's gzip stream does not inflate"]]
-	for row in [["images", 1, "mime", "image/ktx2", "XUASTC (KTX2) captures are not supported: use the capture's native version"], ["images", 0, "mime", "image/webp", "A capture image does not decode"], ["images", 0, "mime", "image/avif", "Invalid AVIF image"], ["pages", 0, "size", 440, "Invalid capture box"]]:
+	for row in [["images", 1, "mime", "image/ktx2", "Invalid capture image"], ["images", 0, "mime", "image/ktx2", "Invalid XUASTC image"], ["images", 0, "mime", "image/webp", "A capture image does not decode"], ["images", 0, "mime", "image/avif", "Invalid AVIF image"], ["pages", 0, "size", 440, "Invalid capture box"]]:
 		var meta: Dictionary = made[0].duplicate(true)
 		meta[row[0]][row[1]][row[2]] = row[3]
 		rows.append(["%s = %s" % [row[2], row[3]], Sphere.pack(meta, made[1]), row[4]])
@@ -80,9 +80,9 @@ func _initialize() -> void:
 	for arg in args:
 		if arg.begins_with("--captures="):
 			var base := arg.trim_prefix("--captures=").path_join("demo/public")
-			for row in [["chess-512", 5, 16], ["owl-512", 8, 0], ["knight-1024", 7, 2], ["island-tree-512", 6, 4]]:
-				var bytes := FileAccess.get_file_as_bytes(base.path_join(row[0] + "-i3d/live.webp"))
-				if row[0].ends_with("1024"):
+			for row in [["chess-512", 5, 16, "live.webp"], ["owl-512", 8, 0, "live.webp"], ["owl-512", 8, 0, "live-xuastc.webp"], ["owl-512", 8, 0, "baked-xuastc.webp"], ["owl-1024", 8, 0, "baked-xuastc.webp"], ["knight-1024", 7, 2, "live.webp"], ["island-tree-512", 6, 4, "live.webp"]]:
+				var bytes := FileAccess.get_file_as_bytes(base.path_join(row[0] + "-i3d/" + row[3]))
+				if row[0] == "knight-1024":
 					why = node.call("load_capture", bytes)
 					ok(why == "This capture needs more sandbox memory: set memory_max to 64", "%s asks for memory, got '%s'" % [row[0], why])
 					node.memory_max = 64
@@ -91,7 +91,9 @@ func _initialize() -> void:
 				var took := Time.get_ticks_msec() - from
 				info = node.call("capture_info", bytes)
 				ok(why is String and why == "" and info.opaque_boxes == row[1] and info.blended_boxes == row[2] and node.get_node("Impostor").get_child_count() == 1 + row[2], "%s loads, got '%s', %s" % [row[0], why, info])
-				print("%s: %d KB loaded in %d ms" % [row[0], bytes.size() / 1024, took])
+				var maps := (node.get_node("Impostor/Opaque") as MeshInstance3D).mesh.surface_get_material(0) as ShaderMaterial
+				var format: int = maps.get_shader_parameter("color_map").get_format()
+				print("%s %s: %d KB loaded in %d ms, colour format %d" % [row[0], row[3], bytes.size() / 1024, took, format])
 	node.free()
 	plain.free()
 	print("RESULT: ", "PASS %d checks" % checks if failures == 0 else "FAIL %d of %d checks" % [failures, checks])

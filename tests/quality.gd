@@ -2,6 +2,7 @@ extends SceneTree
 
 # Renders captures at upstream's saved cameras and scores them against upstream's renders of the source models.
 # Arguments: <impostor.elf> <image-3d checkout> <output directory> <model,model,...> [--stride=n]
+# "+xuastc" behind a model takes its published Basis Universal capture and not the lossless one.
 
 const FOCAL := 2.41421356
 
@@ -61,9 +62,12 @@ func _initialize() -> void:
 	await process_frame
 	var bad := 0
 	for model in args[3].split(","):
-		var entry: Dictionary = catalog[model]
+		var entry: Dictionary = catalog[model.trim_suffix("+xuastc")]
+		var path := quality.path_join(entry.losslessBaked)
+		if model.ends_with("+xuastc"):
+			path = args[1].path_join("demo/public/%s-i3d/baked-xuastc.i3d" % model.trim_suffix("+xuastc"))
 		var from := Time.get_ticks_msec()
-		var why = node.call("load_capture", FileAccess.get_file_as_bytes(quality.path_join(entry.losslessBaked)))
+		var why = node.call("load_capture", FileAccess.get_file_as_bytes(path))
 		if why != "":
 			return fail("%s: %s" % [model, why])
 		var loaded := Time.get_ticks_msec() - from
