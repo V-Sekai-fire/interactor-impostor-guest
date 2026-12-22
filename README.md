@@ -40,7 +40,7 @@ The sizes are the colour texture's.
 ## Limits
 
 - It does not make captures. Needle's tool that cuts a mesh into boxes is not in the published source; [Needle Cloud](https://cloud.needle.tools) makes them.
-- Compressed images are decoded inside the sandbox, on the thread that calls. The table below has the times. A capture that needs more than the default memory is refused with the `memory_max` to set on the node: 64 for a live 1024 capture.
+- Compressed images are decoded inside the sandbox, on the thread that calls. The table above has the times. A capture that needs more than the default memory is refused with the `memory_max` to set on the node: 64 for a live 1024 capture.
 - Most of Needle's live XUASTC captures still store their material map as AVIF, and that map takes most of their loading time.
 - The Compatibility renderer looks shadows up at the boxes and not at the surface, so there a capture casts shadows but receives none.
 - Upstream's edge filter, ground shadow and controls are not ported.
