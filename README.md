@@ -19,6 +19,7 @@ if why != "":
 | `load_capture(file)` | Shows the capture under the node. Returns an empty string, or why the file was refused; the node then stays as it was. |
 | `clear_capture()` | Removes the shown capture. |
 | `capture_info(file)` | Checks a capture without showing it: `error`, `baked`, `width`, `height`, `pages`, `atlas_size`, `opaque_boxes`, `blended_boxes`. |
+| `resave_lossless(file)` | `error`, and `file`: the capture with its AVIF pictures saved as lossless WebP, so that it loads faster from then on. |
 | `fit_camera(aspect, fov_degrees, padding)` | `error`, and the `center` and `distance` at which a camera sees all of the shown capture. |
 | `package_webp(file, poster)` | `error`, and `file`: the capture behind a picture of it, as one `.webp`. |
 
@@ -37,11 +38,18 @@ Prefer XUASTC, the Basis Universal format: it loads faster than AVIF, and it sta
 
 The sizes are the colour texture's.
 
+Most of Needle's live XUASTC captures still store their material map as AVIF, and decoding that map is most of their loading time. Resave them once:
+
+```
+elixir tools/resave.exs <output directory> <capture> ...
+```
+
+The pixels, the boxes and the poster stay the same, and only the AVIF pictures change. The owl then loads in 0.5 s at 512 and 1.7 s at 1024, about a quarter of the time, and a 1024 capture no longer needs more than the default memory. The 25 published captures that this concerns grow by 21 % in all.
+
 ## Limits
 
 - It does not make captures. Needle's tool that cuts a mesh into boxes is not in the published source; [Needle Cloud](https://cloud.needle.tools) makes them.
-- Compressed images are decoded inside the sandbox, on the thread that calls. The table above has the times. A capture that needs more than the default memory is refused with the `memory_max` to set on the node: 64 for a live 1024 capture.
-- Most of Needle's live XUASTC captures still store their material map as AVIF, and that map takes most of their loading time.
+- Compressed images are decoded inside the sandbox, on the thread that calls. The table above has the times. A capture that needs more than the default memory is refused with the `memory_max` to set on the node: 64 for a live 1024 capture with an AVIF map.
 - The Compatibility renderer looks shadows up at the boxes and not at the surface, so there a capture casts shadows but receives none.
 - Upstream's edge filter, ground shadow and controls are not ported.
 
@@ -65,6 +73,7 @@ Each check has a control that must fail.
 
 - All 290 captures that upstream publishes are read, and damaged ones are refused.
 - XUASTC output is byte for byte what Basis Universal gives with its full start-up, for all 63 published images and three layouts. The guest builds only the tables it needs: 0.4 MB in place of 21 MB.
+- Four captures show the same pixels before and after they are resaved. All 25 published ones were also checked once by hand: upstream's own reader accepts them, their other images and metadata are the same to the byte, and the material maps equal ffmpeg's decode of the AVIF.
 - Ten captures at 36 cameras each score the same against upstream's renders of the source models as upstream's own viewer: the worst silhouette overlap is within 0.0004 and the mean PSNR within 0.02 dB.
 - A capture of a sphere is compared with the engine's own sphere, lit and shadowed, in perspective and orthogonal views on all three renderers. The difference is the outline, one capture texel wide.
 - A ColorChecker Classic is scored in OKLab on all three renderers. The worst patch is off by 0.004 from PNG and XUASTC and by 0.007 from AVIF; about 0.02 is the smallest difference people see.

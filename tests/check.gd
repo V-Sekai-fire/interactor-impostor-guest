@@ -18,6 +18,18 @@ func attach(node: Node, elf) -> Node:
 	root.add_child(node)
 	return node
 
+func maps(node: Node) -> Array:
+	var material := (node.get_node("Impostor/Opaque") as MeshInstance3D).mesh.surface_get_material(0) as ShaderMaterial
+	var out := []
+	for name in ["color_map", "geometry_map", "shading_map", "boxes"]:
+		var texture = material.get_shader_parameter(name)
+		if texture:
+			var image: Image = texture.get_image()
+			if name != "boxes" and not image.is_compressed():
+				image.convert(Image.FORMAT_R8 if name == "shading_map" else Image.FORMAT_RGB8)
+			out.append(image.get_data())
+	return out
+
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var elf = load(args[0])
@@ -77,6 +89,9 @@ func _initialize() -> void:
 	node.call("clear_capture")
 	ok(node.get_child_count() == 0 and node.call("fit_camera", 1.0, 60.0, 1.0).error == "Capture has no surface bounds", "clear_capture removes the capture")
 
+	var same: Dictionary = node.call("resave_lossless", good)
+	ok(same.error == "" and same.file == good, "a capture without AVIF is resaved unchanged")
+	ok(node.call("resave_lossless", good.slice(0, 90)).error == "The capture's gzip stream does not inflate", "a cut capture is not resaved")
 	for arg in args:
 		if arg.begins_with("--captures="):
 			var base := arg.trim_prefix("--captures=").path_join("demo/public")
@@ -94,6 +109,21 @@ func _initialize() -> void:
 				var maps := (node.get_node("Impostor/Opaque") as MeshInstance3D).mesh.surface_get_material(0) as ShaderMaterial
 				var format: int = maps.get_shader_parameter("color_map").get_format()
 				print("%s %s: %d KB loaded in %d ms, colour format %d" % [row[0], row[3], bytes.size() / 1024, took, format])
+			node.memory_max = 64
+			for name in ["owl-512-i3d/live-xuastc.webp", "owl-512-i3d/live.i3d", "owl-512-i3d/baked.webp", "knight-1024-i3d/live-xuastc.webp"]:
+				var before := FileAccess.get_file_as_bytes(base.path_join(name))
+				var saved: Dictionary = node.call("resave_lossless", before)
+				ok(saved.error == "", "%s is resaved, got '%s'" % [name, saved.error])
+				if saved.error != "":
+					continue
+				why = node.call("load_capture", before)
+				var old := maps(node)
+				var from := Time.get_ticks_msec()
+				var again = node.call("load_capture", saved.file)
+				var took := Time.get_ticks_msec() - from
+				ok(why == "" and again == "" and old.size() >= 3 and maps(node) == old, "%s shows the same pixels after resaving" % name)
+				ok(node.call("resave_lossless", saved.file).file == saved.file, "%s has no AVIF left" % name)
+				print("%s: %d KB, resaved %d KB, loads in %d ms" % [name, before.size() / 1024, saved.file.size() / 1024, took])
 	node.free()
 	plain.free()
 	print("RESULT: ", "PASS %d checks" % checks if failures == 0 else "FAIL %d of %d checks" % [failures, checks])

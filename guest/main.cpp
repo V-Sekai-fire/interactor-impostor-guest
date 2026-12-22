@@ -16,7 +16,7 @@ static constexpr int64_t kAbiVersion = 1;
 static constexpr int64_t kGzip = 3;
 static constexpr int64_t kMaxInflated = int64_t(256) << 20;
 static constexpr int kArrayMax = 13, kArrayVertex = 0, kArrayUv = 4, kTriangles = 3;
-static constexpr int kFormatR8 = 2, kFormatRgb8 = 4, kFormatRgba8 = 5, kFormatRgbaf = 11, kFormatBc7 = 22, kFormatAstc4x4 = 35;
+static constexpr int kFormatL8 = 0, kFormatR8 = 2, kFormatRgb8 = 4, kFormatRgba8 = 5, kFormatRgbaf = 11, kFormatBc7 = 22, kFormatAstc4x4 = 35;
 static constexpr double kPosterQuality = 0.85;
 static constexpr double kAvifBytesPerPixel = 4.0, kXuastcBytesPerPixel = 5.0, kSpareMiB = 3.0;
 static constexpr const char *kBody = "Impostor";
@@ -24,6 +24,7 @@ static constexpr const char *kSupport = "impostor_support";
 
 struct Loaded {
 	ByteArray raw;
+	std::vector<uint8_t> head;
 	Capture capture;
 };
 
@@ -40,7 +41,8 @@ static Loaded open_capture(const ByteArray &file) {
 	if (head > total)
 		fail("Invalid capture metadata");
 	const std::vector<uint8_t> meta = raw("slice", int64_t(0), int64_t(head)).as_byte_array().fetch();
-	return { raw, read_capture(meta, total) };
+	Capture capture = read_capture(meta, total);
+	return { raw, meta, std::move(capture) };
 }
 
 // The heap is four fifths of memory_max. Past it an allocation ends the call, so ask for the memory before decoding.
@@ -306,6 +308,55 @@ static Variant package_webp(ByteArray file, Object image) {
 	return Variant(out);
 }
 
+static Variant resave_lossless(ByteArray file) {
+	Dictionary out = Dictionary::Create();
+	try {
+		const Loaded loaded = open_capture(file);
+		const Capture &capture = loaded.capture;
+		std::vector<ByteArray> payloads;
+		std::vector<NewImage> images;
+		for (const Payload &payload : capture.images) {
+			payloads.push_back(loaded.raw("slice", int64_t(payload.begin), int64_t(payload.end)).as_byte_array());
+			images.push_back({ payload.end - payload.begin, mime_name(payload.mime) });
+		}
+		bool changed = false;
+		for (const Page &page : capture.pages)
+			for (int role = kColor; role <= (capture.baked ? kGeometry : kShading); ++role) {
+				const int index = page.images[role], n = page.size;
+				if (capture.images[index].mime != Mime::Avif)
+					continue;
+				Object image = role == kColor ? image_of(loaded, index, n * (page.emission ? 2 : 1), n, kColor) : image_of(loaded, index, n * (role == kShading ? 3 : 2), n * (role == kShading ? 2 : 1), Role(role));
+				if (role == kShading) {
+					// The format repeats a material value in red, green and blue. An L8 image is saved so; an R8 one would leave two channels black.
+					const Variant values = image.call("get_data");
+					image.voidcall("set_data", n * 3, n * 2, false, kFormatL8, values);
+				}
+				payloads[index] = image.call("save_webp_to_buffer", false).as_byte_array();
+				images[index] = { payloads[index].size(), mime_name(Mime::Webp) };
+				if (!images[index].bytes)
+					fail("The engine did not save a WebP");
+				changed = true;
+			}
+		out["error"] = "";
+		out["file"] = Variant(file);
+		if (changed) {
+			std::vector<uint8_t> raw = with_images(loaded.head, images);
+			for (const ByteArray &payload : payloads) {
+				const std::vector<uint8_t> part = payload.fetch();
+				raw.insert(raw.end(), part.begin(), part.end());
+			}
+			const std::vector<uint8_t> packed = ByteArray(raw)("compress", kGzip).as_byte_array().fetch();
+			std::vector<uint8_t>().swap(raw);
+			std::vector<uint8_t> i3d{ 'I', '3', 'D', '1' };
+			i3d.insert(i3d.end(), packed.begin(), packed.end());
+			out["file"] = Variant(ByteArray(swap_capture(file.fetch(), i3d)));
+		}
+	} catch (const std::exception &e) {
+		out["error"] = std::string(e.what());
+	}
+	return Variant(out);
+}
+
 static Variant fit_camera(double aspect, double fov_degrees, double padding) {
 	Dictionary out = Dictionary::Create();
 	try {
@@ -333,6 +384,8 @@ int main() {
 			"Check a capture without showing it: error, baked, width, height, pages, atlas_size, opaque_boxes, blended_boxes");
 	ADD_API_FUNCTION(package_webp, "Dictionary", "PackedByteArray file, Image poster",
 			"Put a capture behind an ordinary picture of it: error, and the .webp file, which any image viewer shows as the poster");
+	ADD_API_FUNCTION(resave_lossless, "Dictionary", "PackedByteArray file",
+			"Save a capture's AVIF pictures as lossless WebP, once, so that it loads fast from then on: error, and the file");
 	ADD_API_FUNCTION(fit_camera, "Dictionary", "float aspect, float fov_degrees, float padding",
 			"For the shown capture: error, and the center and distance at which a camera sees all of it");
 	fast_exit();

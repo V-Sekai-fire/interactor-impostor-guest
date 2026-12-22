@@ -70,6 +70,11 @@ static void metadata() {
 	ok(!c.baked && c.pages.size() == 1 && c.batches.size() == 1 && c.batches[0].boxes.size() == 1, "a valid capture is read");
 	ok(c.images.size() == 3 && c.images[1].begin == base + 2 && c.images[1].end == base + 5 && c.images[1].mime == Mime::Webp, "payloads follow the metadata in order");
 
+	const auto edited = with_images(raw_of(kMeta), { { 2, "image/png" }, { 3, "image/webp" }, { 70, "image/webp" } });
+	const std::string text(edited.begin() + 4, edited.end());
+	ok(le32(edited, 0) == text.size() && text.starts_with(kMeta.substr(0, kMeta.find("\"images\":[{"))) && text.ends_with(R"({"bytes":70,"mime":"image/webp"}]})"), "new images leave the other metadata to the byte");
+	ok(read_capture(edited, edited.size() + 75).images[2].mime == Mime::Webp, "the edited metadata is valid");
+
 	const std::pair<const char *, std::pair<const char *, const char *>> box[] = {
 		{ "zero half size", { "\"h\":[1,1,1]", "\"h\":[1,0,1]" } },
 		{ "flat basis", { "[0,0,1]]", "[0,1,0]]" } },
@@ -145,6 +150,15 @@ static void packing() {
 	const std::vector<uint8_t> header{ 'V', 'P', '8', 'X', 10, 0, 0, 0, 16, 0, 0, 0, 43, 1, 0, 1, 0, 0, 'V', 'P', '8', ' ' };
 	ok(std::equal(header.begin(), header.end(), out.begin() + 12), "a simple poster gets an extended header with its size and alpha");
 	ok(out.size() % 2 == 0 && le32(out, 4) + 8 == out.size(), "the packed file is padded and its length is right");
+	const std::vector<uint8_t> other{ 'I', '3', 'D', '1', 31, 139, 9, 9 };
+	auto more = out;
+	more.insert(more.end(), { 'X', 'M', 'P', ' ', 2, 0, 0, 0, 7, 8 });
+	more[4] = uint8_t(more.size() - 8);
+	const auto swapped = swap_capture(more, other);
+	const Range now = gzip_range(swapped);
+	ok(std::equal(swapped.begin() + now.begin, swapped.begin() + now.end, other.begin() + 4, other.end()), "a swapped capture is read back");
+	ok(swapped[swapped.size() - 1] == 8 && std::equal(more.begin() + 12, more.begin() + at.begin - 8, swapped.begin() + 12), "swapping keeps the chunks on both sides");
+	ok(swap_capture(capture, other) == other, "a raw .i3d is replaced whole");
 	refused("a packed poster", "Duplicate WebP capture", [&] { gzip_range(pack_webp(out, 300, 2, true, capture)); });
 	refused("a poster that is not a WebP", "Invalid poster", [&] { pack_webp(capture, 1, 1, false, capture); });
 }

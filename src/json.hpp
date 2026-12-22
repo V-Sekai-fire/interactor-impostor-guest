@@ -18,6 +18,8 @@ struct Json {
 	std::string text;
 	std::vector<Json> items;
 	std::vector<std::string> keys;
+	// Where the value stands in the text, so that one member can be replaced and the rest kept to the byte.
+	size_t begin = 0, end = 0;
 
 	const Json *find(std::string_view key) const {
 		for (size_t i = 0; i < keys.size(); ++i)
@@ -115,11 +117,14 @@ class JsonReader {
 			bad();
 		Json v;
 		const char c = peek();
+		v.begin = at;
 		if (c == '{') {
 			v.type = Json::Object;
 			++at;
-			if (take('}'))
+			if (take('}')) {
+				v.end = at;
 				return v;
+			}
 			do {
 				peek();
 				v.keys.push_back(string());
@@ -132,8 +137,10 @@ class JsonReader {
 		} else if (c == '[') {
 			v.type = Json::List;
 			++at;
-			if (take(']'))
+			if (take(']')) {
+				v.end = at;
 				return v;
+			}
 			do
 				v.items.push_back(value(depth + 1));
 			while (take(','));
@@ -152,6 +159,7 @@ class JsonReader {
 			v.type = Json::Number;
 			v.number = number();
 		}
+		v.end = at;
 		return v;
 	}
 

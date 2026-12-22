@@ -41,7 +41,7 @@ machine == 243 || Run.fail("not a RISC-V ELF")
 # The engine is a double-precision build, so the guest's Variant must say 40 bytes.
 :binary.match(bytes, "SBXV" <> <<40, 0, 0, 0>>) != :nomatch || Run.fail("the Variant size is not 40")
 
-for name <- ~w(abi_version load_capture clear_capture capture_info package_webp fit_camera) do
+for name <- ~w(abi_version load_capture clear_capture capture_info package_webp resave_lossless fit_camera) do
   :binary.match(bytes, <<0, name::binary, 0>>) != :nomatch || Run.fail("no export named #{name}")
 end
 

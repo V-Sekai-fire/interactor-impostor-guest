@@ -90,6 +90,27 @@ inline std::vector<uint8_t> pack_webp(Bytes poster, int width, int height, bool 
 	return out;
 }
 
+// The file with its capture replaced: a raw .i3d is the capture, and a WebP keeps its other chunks.
+inline std::vector<uint8_t> swap_capture(Bytes file, Bytes capture) {
+	const Range old = gzip_range(file);
+	if (old.begin == 4)
+		return { capture.begin(), capture.end() };
+	const size_t chunk = old.begin - 12, next = old.end + (old.end - chunk) % 2;
+	std::vector<uint8_t> out(file.begin(), file.begin() + chunk + 4);
+	auto put = [&](size_t at, size_t size) {
+		for (int i = 0; i < 4; ++i)
+			out[at + i] = uint8_t(size >> 8 * i);
+	};
+	out.resize(chunk + 8);
+	put(chunk + 4, capture.size());
+	out.insert(out.end(), capture.begin(), capture.end());
+	if (capture.size() % 2)
+		out.push_back(0);
+	out.insert(out.end(), file.begin() + next, file.end());
+	put(4, out.size() - 8);
+	return out;
+}
+
 enum class Mime { Png, Jpeg, Webp, Avif, Ktx2 };
 
 struct Payload {
@@ -304,6 +325,32 @@ inline Capture read_capture(Bytes head, size_t total) {
 		}
 	}
 	return c;
+}
+
+struct NewImage {
+	size_t bytes;
+	const char *mime;
+};
+
+// The metadata, with its length in front, for the same capture with other images.
+inline std::vector<uint8_t> with_images(Bytes head, const std::vector<NewImage> &images) {
+	const std::string_view text(reinterpret_cast<const char *>(head.data()) + 4, le32(head, 0));
+	const Json root = JsonReader(text).read();
+	const Json &old = detail::member(root, "images", "Invalid capture metadata");
+	std::string list = "[";
+	for (const NewImage &image : images)
+		list += std::string(list.size() > 1 ? "," : "") + "{\"bytes\":" + std::to_string(image.bytes) + ",\"mime\":\"" + image.mime + "\"}";
+	const std::string json = std::string(text.substr(0, old.begin)) + list + "]" + std::string(text.substr(old.end));
+	std::vector<uint8_t> out(4);
+	for (int i = 0; i < 4; ++i)
+		out[i] = uint8_t(json.size() >> 8 * i);
+	out.insert(out.end(), json.begin(), json.end());
+	return out;
+}
+
+inline const char *mime_name(Mime mime) {
+	static constexpr const char *names[] = { "image/png", "image/jpeg", "image/webp", "image/avif", "image/ktx2" };
+	return names[int(mime)];
 }
 
 // 36 corner positions of a box, wound clockwise seen from outside, which is Godot's front face. A mirrored basis swaps the winding back.
