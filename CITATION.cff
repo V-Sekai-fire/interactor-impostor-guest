@@ -1,0 +1,35 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "interactor-impostor-guest"
+abstract: "Needle's Image 3D box impostors as a godot-sandbox guest ELF: it reads a capture and draws it as a lit surface in Godot."
+type: software
+authors:
+  - family-names: "Lee"
+    given-names: "K. S. Ernest (iFire)"
+license: MIT
+repository-code: "https://github.com/V-Sekai-fire/interactor-impostor-guest"
+references:
+  - type: software
+    title: "Image 3D"
+    notes: "The capture format, its checks and the surface tracer are ported from this."
+    authors:
+      - name: "Needle Tools GmbH"
+    license: MIT
+    repository-code: "https://github.com/needle-tools/image-3d"
+    commit: 534bdd164bd47278b33564a706f78c75a8d5b74a
+  - type: software
+    title: "dav1d"
+    version: 1.5.5
+    notes: "Compiled into the guest to decode AVIF, which Godot does not read."
+    authors:
+      - name: "VideoLAN and dav1d authors"
+    license: BSD-2-Clause
+    repository-code: "https://github.com/videolan/dav1d"
+    commit: 6c7bee685677fd997a431302be4fea8ea4017606
+  - type: software
+    title: "contract-guest-runtime"
+    notes: "vendor/sandbox-api, the guest side of godot-sandbox."
+    authors:
+      - name: "V-Sekai-fire"
+    repository-code: "https://github.com/V-Sekai-fire/contract-guest-runtime"
+    commit: e093f7d2f7fe9c49899195810a765fc29f2f2c82
