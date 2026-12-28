@@ -1,0 +1,98 @@
+# The guest's ELF from a clean runner with tools/build.sh, which checks its shape. A push to main releases it under the
+# commit's Go pseudo-version (RFD66606-2312).
+name: guest
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  GUEST_RUNTIME_SHA: 1d8341825ac6fcfa8b8b2a11ae908e5d6aa71b33
+  SYSROOT_SHA: 585de9e0cfe15fc14f9961083d857d609592de42
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        precision: [double]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: V-Sekai-fire/contract-runtime-guest
+          ref: ${{ env.GUEST_RUNTIME_SHA }}
+          path: weft/2-contract/guest-runtime
+      - uses: actions/checkout@v4
+        with:
+          repository: V-Sekai-fire/repository-riscv64-sysroot
+          ref: ${{ env.SYSROOT_SHA }}
+          path: weft/5-repository/riscv64-sysroot
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: "27"
+          elixir-version: "1.18"
+      - name: dav1d at the commit CITATION.cff names
+        run: |
+          git init -q "$RUNNER_TEMP/dav1d"
+          git -C "$RUNNER_TEMP/dav1d" fetch -q --depth 1 https://github.com/videolan/dav1d 6c7bee685677fd997a431302be4fea8ea4017606
+          git -C "$RUNNER_TEMP/dav1d" checkout -q FETCH_HEAD
+          echo "DAV1D_DIR=$RUNNER_TEMP/dav1d" >> "$GITHUB_ENV"
+      - name: basis_universal at the commit CITATION.cff names
+        run: |
+          git init -q "$RUNNER_TEMP/basis_universal"
+          git -C "$RUNNER_TEMP/basis_universal" fetch -q --depth 1 https://github.com/BinomialLLC/basis_universal d8f36fcbb09e79614e96baaed5b1e1cd5d2f5e73
+          git -C "$RUNNER_TEMP/basis_universal" checkout -q FETCH_HEAD
+          echo "BASISU_DIR=$RUNNER_TEMP/basis_universal" >> "$GITHUB_ENV"
+      - name: Tools from apt
+        run: sudo apt-get update -q && sudo apt-get install -y -q cmake ninja-build nasm
+      - name: clang and lld from the sysroot's pixi environment
+        uses: prefix-dev/setup-pixi@v0.9.3
+        with:
+          manifest-path: weft/5-repository/riscv64-sysroot/pixi.toml
+          cache: false
+      - name: Build
+        env:
+          WEFT_ROOT: ${{ github.workspace }}/weft
+        run: tools/build.sh --precision ${{ matrix.precision }} --out "$RUNNER_TEMP/out"
+      - name: The build refuses a precision that does not exist (control)
+        env:
+          WEFT_ROOT: ${{ github.workspace }}/weft
+        run: "! tools/build.sh --precision half --out \"$RUNNER_TEMP/control\""
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guest-elf-${{ matrix.precision }}-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/out/*.elf
+            ${{ runner.temp }}/out/*.elf.*.txt
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: guest-elf-*-${{ github.sha }}
+          path: elfs
+          merge-multiple: true
+      - name: The release, tagged with the commit's Go pseudo-version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/release.sh elfs

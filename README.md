@@ -55,6 +55,12 @@ The pixels, the boxes and the poster stay the same, and only the AVIF pictures c
 
 ## Build and run
 
+```sh
+tools/build.sh --out build
+```
+
+This writes the ELF with a list of the commits it was built against and the licences of what is linked into it. It finds `contract-runtime-guest` and `repository-riscv64-sysroot` through `GUEST_RUNTIME_ROOT` and `RISCV64_SYSROOT`, or under `WEFT_ROOT`, the goal manifest's workspace. `DAV1D_DIR` and `BASISU_DIR` name checkouts at the commits in `CITATION.cff`.
+
 ```
 export SYSROOT=<repository-riscv64-sysroot checkout>
 export SANDBOX_API=<contract-runtime-guest>/vendor/sandbox-api/cmake
@@ -82,7 +88,7 @@ On an RTX 3090 in a 1024×1024 view, the owl at 512 costs 3.3 ms of GPU time whe
 
 ## Status
 
-Built and checked on Linux with the double-precision editor. CI does not build it yet, and no ELF is shipped from here. The stereo path is written and not tested on a headset.
+Built and checked on Linux with the double-precision editor. The `guest` workflow builds the ELF and releases it from `main`; it does not run the checks, which need a GPU. The stereo path is written and not tested on a headset.
 
 ## Licence
 
