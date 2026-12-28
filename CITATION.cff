@@ -35,9 +35,9 @@ references:
     repository-code: "https://github.com/BinomialLLC/basis_universal"
     commit: d8f36fcbb09e79614e96baaed5b1e1cd5d2f5e73
   - type: software
-    title: "contract-guest-runtime"
+    title: "contract-runtime-guest"
     notes: "vendor/sandbox-api, the guest side of godot-sandbox."
     authors:
       - name: "V-Sekai-fire"
-    repository-code: "https://github.com/V-Sekai-fire/contract-guest-runtime"
+    repository-code: "https://github.com/V-Sekai-fire/contract-runtime-guest"
     commit: e093f7d2f7fe9c49899195810a765fc29f2f2c82

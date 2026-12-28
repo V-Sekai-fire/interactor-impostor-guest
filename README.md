@@ -57,7 +57,7 @@ The pixels, the boxes and the poster stay the same, and only the AVIF pictures c
 
 ```
 export SYSROOT=<repository-riscv64-sysroot checkout>
-export SANDBOX_API=<contract-guest-runtime>/vendor/sandbox-api/cmake
+export SANDBOX_API=<contract-runtime-guest>/vendor/sandbox-api/cmake
 export DAV1D_DIR=<dav1d checkout>
 export BASISU_DIR=<basis_universal checkout>
 export GODOT=<double-precision editor with the Sandbox module>

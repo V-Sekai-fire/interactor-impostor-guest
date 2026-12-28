@@ -3,7 +3,7 @@ Code.require_file("run.exs", __DIR__)
 repo = Path.expand("..", __DIR__)
 build = Path.expand(System.get_env("BUILD_DIR") || Path.join(repo, "build"))
 sysroot = System.get_env("SYSROOT") || Run.fail("set SYSROOT=<repository-riscv64-sysroot checkout>")
-api = System.get_env("SANDBOX_API") || Run.fail("set SANDBOX_API=<contract-guest-runtime>/vendor/sandbox-api/cmake")
+api = System.get_env("SANDBOX_API") || Run.fail("set SANDBOX_API=<contract-runtime-guest>/vendor/sandbox-api/cmake")
 dav1d = System.get_env("DAV1D_DIR") || Run.fail("set DAV1D_DIR=<dav1d checkout at the commit in CITATION.cff>")
 # The sysroot's pixi env holds the clang and lld that know riscv64.
 bin = Path.join(sysroot, ".pixi/envs/default/bin")
